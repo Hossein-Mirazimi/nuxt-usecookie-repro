@@ -44,20 +44,47 @@ read per tick shared by all of them.
 
 ## Actual
 
-| Measurement | Value |
-| --- | --- |
-| Cookies present | 17 (1021 bytes) |
-| Distinct cookie names | 20 |
-| `useCookie()` calls | 200 |
-| **`document.cookie` reads** | **200** |
-| **`document.cookie` writes** | **30** |
-
 Every `useCookie()` call performs a full read and parse of the entire
-`document.cookie` string.
+`document.cookie` string: **200 calls → 200 reads**.
 
-The 30 writes are a related effect: 3 of the 20 names have no cookie set, and an
-absent cookie triggers `shouldSetInitialClientCookie` on **every** call — so an
-absent cookie is written once per call rather than once.
+## Measured results
+
+Run against a production build (`nuxt build` + `node .output/server/index.mjs`),
+headless Chrome 151, measured by patching the `document.cookie` accessor before
+the app boots. Reproduce with:
+
+```bash
+npm run build && node .output/server/index.mjs &   # then, in another shell:
+node test/measure.mjs --label=before-fix                   # 17 of 20 cookies present
+node test/measure.mjs --label=before-fix-all --seed-all    # all 20 present
+npm run fix:apply && npm run build                         # apply the proposed fix
+node test/measure.mjs --label=after-fix --seed-all
+npm run fix:revert
+```
+
+Full reports are in [`reports/`](./reports). Summary — 200 `useCookie()` calls in
+every cell:
+
+| Nuxt | Cookies present | `document.cookie` reads | writes | Getter time |
+| --- | --- | ---: | ---: | ---: |
+| 4.5.2 stock | 17 of 20 | **200** | 30 | 11.7 ms |
+| 4.5.2 stock | 20 of 20 | **200** | 0 | 10.4 ms |
+| 4.5.2 + proposed fix | 17 of 20 | 30 | 30 | 5.9 ms |
+| 4.5.2 + proposed fix | 20 of 20 | **1** | 0 | 1.2 ms |
+
+Reading the table:
+
+- **Row 2 isolates the read bug.** Every requested cookie exists, so nothing is
+  written, and there are still 200 reads for 200 calls. The amplification is not
+  a side effect of writing.
+- **Row 1 vs row 2 isolates a second defect.** The 30 writes come from the 3
+  names that have no cookie set: an absent cookie hits
+  `shouldSetInitialClientCookie` on *every* call, so it is written once per call
+  instead of once.
+- **Row 4 shows the proposed fix works** — 200 calls collapse to a single read.
+- **Row 3 shows the two defects are coupled.** With the read fix applied but
+  cookies still absent, the redundant writes invalidate the cache each time, so
+  30 reads remain. Fixing the read path alone helps; fixing both gets to 1.
 
 ## Cause
 
@@ -113,7 +140,39 @@ cheap accessor.
 
 ## Suggested fix
 
-Memoize the parsed cookie jar per tick (or per Nuxt app instance, invalidated on
-write / `cookieStore` change) so that N calls in the same tick share one parse.
-Optionally also dedupe refs by cookie name so repeated `useCookie('x')` calls
-return the same ref instead of N refs with N watchers.
+Memoize the parsed cookie jar for the current microtask, invalidated whenever a
+cookie is written or `cookieStore` reports a change, so that N calls in the same
+tick share one parse. `test/toggle-proposed-fix.mjs` implements exactly this
+against `node_modules` — it is what row 4 of the table above measures:
+
+```js
+let cookieJarCache = null;
+
+function readRawCookies(opts = {}) {
+  if (import.meta.server) return parse(getRequestHeader(useRequestEvent(), 'cookie') || '', opts);
+
+  if (import.meta.client) {
+    if (!cookieJarCache) {
+      // cached undecoded, because opts.decode differs per caller
+      cookieJarCache = parse(document.cookie, { decode: value => value });
+      queueMicrotask(() => { cookieJarCache = null; });
+    }
+
+    const filtered = {};
+    for (const key in cookieJarCache) {
+      if (opts.filter && !opts.filter(key)) continue;
+      filtered[key] = opts.decode ? opts.decode(cookieJarCache[key]) : cookieJarCache[key];
+    }
+    return filtered;
+  }
+}
+```
+
+`writeClientCookie` drops the cache so a read after a write is never stale.
+
+Two things this does not address, which may deserve their own fix:
+
+1. **An absent cookie is written on every call** (`shouldSetInitialClientCookie`),
+   which is what keeps row 3 at 30 reads instead of 1.
+2. **Refs are not deduplicated by name** — `useCookie('x')` twice still yields two
+   refs, two watchers and two `BroadcastChannel` / `cookieStore` listeners.

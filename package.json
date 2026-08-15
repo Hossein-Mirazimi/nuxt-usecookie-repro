@@ -5,7 +5,11 @@
   "scripts": {
     "dev": "nuxt dev",
     "build": "nuxt build",
-    "preview": "nuxt preview"
+    "preview": "nuxt preview",
+    "test:before": "node test/toggle-proposed-fix.mjs revert || true && npm run build && node test/measure.mjs --label=before-fix",
+    "test:after": "node test/toggle-proposed-fix.mjs apply && npm run build && node test/measure.mjs --label=after-fix",
+    "fix:apply": "node test/toggle-proposed-fix.mjs apply",
+    "fix:revert": "node test/toggle-proposed-fix.mjs revert"
   },
   "dependencies": {
     "nuxt": "latest",
