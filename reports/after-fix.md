@@ -5,13 +5,13 @@
 
 | Measurement | Value |
 | --- | ---: |
-| Cookies present | 17 (1021 bytes) |
+| Cookies present | 20 (1215 bytes) |
 | Distinct cookie names requested | 20 |
 | Components calling the composable | 10 |
 | `useCookie()` calls | 200 |
-| **`document.cookie` reads** | **30** |
-| **`document.cookie` writes** | **30** |
-| Reads per `useCookie()` call | 0.15 |
-| Time inside the native getter | 5.9 ms |
+| **`document.cookie` reads** | **1** |
+| **`document.cookie` writes** | **0** |
+| Reads per `useCookie()` call | 0.01 |
+| Time inside the native getter | 1.0 ms |
 
-Result: reads scale with call count, not with distinct cookie names.
+Result: reads are deduplicated.
