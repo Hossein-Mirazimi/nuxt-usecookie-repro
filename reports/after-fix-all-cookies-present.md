@@ -12,6 +12,6 @@
 | **`document.cookie` reads** | **1** |
 | **`document.cookie` writes** | **0** |
 | Reads per `useCookie()` call | 0.01 |
-| Time inside the native getter | 1.2 ms |
+| Time inside the native getter | 1.3 ms |
 
 Result: reads are deduplicated.

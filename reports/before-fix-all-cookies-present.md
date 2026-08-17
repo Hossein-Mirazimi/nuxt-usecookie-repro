@@ -12,6 +12,6 @@
 | **`document.cookie` reads** | **200** |
 | **`document.cookie` writes** | **0** |
 | Reads per `useCookie()` call | 1.00 |
-| Time inside the native getter | 10.4 ms |
+| Time inside the native getter | 9.6 ms |
 
 Result: reads scale with call count, not with distinct cookie names.

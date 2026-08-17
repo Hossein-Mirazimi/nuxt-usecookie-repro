@@ -9,13 +9,24 @@
 
 ## Reproduction
 
+**StackBlitz (no setup):**
+<https://stackblitz.com/github/Hossein-Mirazimi/nuxt-usecookie-repro>
+
+The page prints the counters itself, so the bug is visible as soon as it boots —
+no cookies need to be set first. With an empty cookie jar it still reports 200
+reads for 200 `useCookie()` calls (plus 200 writes, since every absent cookie is
+written on each call).
+
+**Locally:**
+
 ```bash
 npm install
 npm run dev
 # open http://localhost:3000
 ```
 
-Set some cookies first so the effect is visible — in the console, then reload:
+Setting cookies first makes the cost realistic rather than changing the read
+count — in the console, then reload:
 
 ```js
 ['session','device','app_version','locale','currency','region','theme',
@@ -62,15 +73,27 @@ node test/measure.mjs --label=after-fix --seed-all
 npm run fix:revert
 ```
 
+Two things to know before running this:
+
+- `test/measure.mjs` drives real headless Chrome over the DevTools protocol, so
+  it **cannot run in StackBlitz** — use a local clone for the measurements.
+  StackBlitz is only for seeing the counter.
+- It expects a server already listening on `:3000`, and does not start one. If
+  nothing is listening it fails with an opaque
+  `SyntaxError: "undefined" is not valid JSON`. Worse, a server left over from an
+  earlier build keeps serving that build, so a rebuild appears to change nothing.
+  Kill it between runs — `lsof -nP -iTCP:3000 -sTCP:LISTEN` — and rebuild with
+  `rm -rf .output .nuxt` so no stale chunks survive.
+
 Full reports are in [`reports/`](./reports). Summary — 200 `useCookie()` calls in
 every cell:
 
 | Nuxt | Cookies present | `document.cookie` reads | writes | Getter time |
 | --- | --- | ---: | ---: | ---: |
-| 4.5.2 stock | 17 of 20 | **200** | 30 | 11.7 ms |
-| 4.5.2 stock | 20 of 20 | **200** | 0 | 10.4 ms |
-| 4.5.2 + proposed fix | 17 of 20 | 30 | 30 | 5.9 ms |
-| 4.5.2 + proposed fix | 20 of 20 | **1** | 0 | 1.2 ms |
+| 4.5.2 stock | 17 of 20 | **200** | 30 | 10.5 ms |
+| 4.5.2 stock | 20 of 20 | **200** | 0 | 9.6 ms |
+| 4.5.2 + proposed fix | 17 of 20 | 30 | 30 | 3.4 ms |
+| 4.5.2 + proposed fix | 20 of 20 | **1** | 0 | 1.3 ms |
 
 Reading the table:
 
