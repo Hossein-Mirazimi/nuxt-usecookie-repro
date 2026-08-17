@@ -12,7 +12,7 @@
     "fix:revert": "node test/toggle-proposed-fix.mjs revert"
   },
   "dependencies": {
-    "nuxt": "latest",
-    "vue": "latest"
+    "nuxt": "4.5.2",
+    "vue": "3.5.41"
   }
 }
